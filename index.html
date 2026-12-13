@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake - Version Web</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            min-height: 100vh;
+            background: radial-gradient(circle at top, #1a0b2e 0%, #090314 60%, #04010a 100%);
+            color: #e2e8f0;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow-x: hidden;
+        }
+
+        /* Conteneur du jeu avec bordure lumineuse */
+        .game-wrapper {
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .canvas-container {
+            width: 100%;
+            aspect-ratio: 3 / 2;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid rgba(180, 100, 255, 0.45);
+            box-shadow:
+                0 0 25px rgba(180, 100, 255, 0.25),
+                0 0 60px rgba(0, 230, 255, 0.12),
+                inset 0 0 12px rgba(255, 255, 255, 0.05);
+            background-color: #0a0528;
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            touch-action: none;
+        }
+
+        /* Zone de contrôles sous le canvas */
+        .controls-panel {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .action-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn {
+            background: linear-gradient(180deg, rgba(45, 20, 85, 0.9), rgba(24, 10, 48, 0.95));
+            color: #ffdc00;
+            border: 1px solid rgba(180, 100, 255, 0.5);
+            border-radius: 10px;
+            padding: 10px 18px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            transition: transform 0.1s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+        }
+
+        .btn:hover {
+            border-color: rgba(0, 230, 255, 0.8);
+            box-shadow: 0 0 14px rgba(0, 230, 255, 0.3);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-secondary {
+            color: #ff3c8c;
+        }
+
+        /* Pavé directionnel compact pour mobile / tactile */
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 52px);
+            grid-template-rows: repeat(2, 46px);
+            gap: 6px;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .dpad-btn {
+            width: 52px;
+            height: 46px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(180deg, rgba(35, 16, 68, 0.9), rgba(18, 8, 38, 0.95));
+            color: #ffffff;
+            border: 1px solid rgba(180, 100, 255, 0.4);
+            border-radius: 10px;
+            font-size: 18px;
+            cursor: pointer;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+            transition: transform 0.08s ease, background 0.12s ease;
+        }
+
+        .dpad-btn:active {
+            transform: scale(0.92);
+            background: rgba(180, 100, 255, 0.35);
+        }
+
+        .dpad-up    { grid-column: 2; grid-row: 1; }
+        .dpad-left  { grid-column: 1; grid-row: 2; }
+        .dpad-down  { grid-column: 2; grid-row: 2; }
+        .dpad-right { grid-column: 3; grid-row: 2; }
+
+        .caption {
+            font-size: 12px;
+            color: rgba(203, 213, 225, 0.65);
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        .caption span {
+            color: #00e6ff;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-wrapper">
+        <!-- Écran de jeu 600x400 fidèle à Pygame -->
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="600" height="400"></canvas>
+        </div>
+
+        <!-- Contrôles tactiles / souris compacts -->
+        <div class="controls-panel">
+            <div class="action-row">
+                <button id="btnStart" class="btn" type="button">JOUER / REJOUER</button>
+                <button id="btnMenu" class="btn btn-secondary" type="button">ACCUEIL</button>
+            </div>
+
+            <div class="dpad" aria-label="Contrôles directionnels">
+                <button class="dpad-btn dpad-up" data-dir="UP" type="button" aria-label="Haut">▲</button>
+                <button class="dpad-btn dpad-left" data-dir="LEFT" type="button" aria-label="Gauche">◀</button>
+                <button class="dpad-btn dpad-down" data-dir="DOWN" type="button" aria-label="Bas">▼</button>
+                <button class="dpad-btn dpad-right" data-dir="RIGHT" type="button" aria-label="Droite">▶</button>
+            </div>
+
+            <p class="caption">
+                Clavier : <span>Flèches</span> pour diriger • <span>Entrée</span> / <span>Espace</span> pour lancer • <span>Échap</span> pour l'accueil
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // Réglages (identiques au code Pygame)
+        // ==========================================
+        const LARGEUR = 600;
+        const HAUTEUR = 400;
+        const CASE = 20;        // taille d'une case en pixels
+        const VITESSE = 10;     // 10 déplacements par seconde (100 ms par tick)
+        const INTERVALLE_MS = 1000 / VITESSE;
+
+        // Couleurs exactes
+        const BLANC  = "rgb(255, 255, 255)";
+        const VERT   = "rgb(60, 200, 80)";
+        const ROUGE  = "rgb(220, 50, 50)";
+        const JAUNE  = "rgb(255, 220, 0)";
+        const ORANGE = "rgb(200, 110, 0)";
+        const ROSE   = "rgb(255, 60, 140)";
+        const GRIS   = "rgb(120, 120, 120)";
+        const CYAN   = "rgb(0, 230, 255)";
+        const VIOLET = "rgb(180, 100, 255)";
+        const MARRON = "rgb(140, 80, 30)";
+
+        // Le serpent change de couleur tous les 10 points
+        const couleurs_serpent = [VERT, CYAN, JAUNE, VIOLET];
+
+        // Polices sur le canvas
+        const POLICE = "bold 22px 'Courier New', monospace";
+        const GRANDE_POLICE = "bold 56px 'Courier New', monospace";
+
+        // Récupération du canvas et du contexte 2D
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // Étoiles du fond générées une seule fois au démarrage (60 étoiles)
+        const etoiles = [];
+        for (let i = 0; i < 60; i++) {
+            etoiles.push({
+                x: Math.floor(Math.random() * (LARGEUR + 1)),
+                y: Math.floor(Math.random() * (HAUTEUR + 1))
+            });
+        }
+
+        // État du jeu
+        let ecran = "accueil"; // "accueil", "jeu" ou "fin"
+        let serpent = [];
+        let dx = CASE;
+        let dy = 0;
+        let lastDx = CASE; // mémorise la direction du dernier tick pour éviter les demi-tours rapides
+        let lastDy = 0;
+        let score = 0;
+        let super_pomme = null;
+        let pommes = [];
+
+        // Gestion du temps pour la boucle de jeu
+        let dernierTick = 0;
+
+        // ==========================================
+        // Fonctions utilitaires
+        // ==========================================
+
+        // Affiche un texte centré horizontalement
+        function ecrire(texte, y, police_texte, couleur) {
+            ctx.font = police_texte;
+            ctx.fillStyle = couleur;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            ctx.fillText(texte, LARGEUR / 2, y);
+        }
+
+        // Vérifie si une coordonnée (x, y) est présente dans un tableau de points
+        function contientPoint(liste, x, y) {
+            return liste.some(p => p.x === x && p.y === y);
+        }
+
+        // Place une pomme au hasard, mais pas sur le serpent ni sur une autre pomme
+        function nouvelle_pomme() {
+            const cols = LARGEUR / CASE;
+            const rows = HAUTEUR / CASE;
+            while (true) {
+                const x = Math.floor(Math.random() * cols) * CASE;
+                const y = Math.floor(Math.random() * rows) * CASE;
+                const surSuperPomme = super_pomme !== null && super_pomme.x === x && super_pomme.y === y;
+                if (!contientPoint(serpent, x, y) && !contientPoint(pommes, x, y) && !surSuperPomme) {
+                    return { x, y };
+                }
+            }
+        }
+
+        // Dessine une pomme dans la case qui commence en (x, y)
+        function dessiner_pomme(x, y, couleur) {
+            // Le corps
+            ctx.fillStyle = couleur;
+            ctx.beginPath();
+            ctx.arc(x + 10, y + 12, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // La tige
+            ctx.fillStyle = MARRON;
+            ctx.fillRect(x + 9, y + 2, 2, 5);
+
+            // La feuille
+            ctx.fillStyle = VERT;
+            ctx.beginPath();
+            ctx.arc(x + 14, y + 5, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Démarre une nouvelle partie
+        function lancerPartie() {
+            serpent = [
+                { x: 300, y: 200 },
+                { x: 280, y: 200 },
+                { x: 260, y: 200 }
+            ];
+            dx = CASE;
+            dy = 0;
+            lastDx = CASE;
+            lastDy = 0;
+            score = 0;
+            super_pomme = null;
+            pommes = [];
+            pommes.push(nouvelle_pomme());
+            ecran = "jeu";
+            dernierTick = performance.now();
+        }
+
+        // Change la direction en empêchant le demi-tour immédiat
+        function changerDirection(dir) {
+            if (ecran !== "jeu") return;
+
+            if (dir === "UP" && lastDy === 0) {
+                dx = 0;
+                dy = -CASE;
+            } else if (dir === "DOWN" && lastDy === 0) {
+                dx = 0;
+                dy = CASE;
+            } else if (dir === "LEFT" && lastDx === 0) {
+                dx = -CASE;
+                dy = 0;
+            } else if (dir === "RIGHT" && lastDx === 0) {
+                dx = CASE;
+                dy = 0;
+            }
+        }
+
+        // ==========================================
+        // Logique de mise à jour (10 ticks / seconde)
+        // ==========================================
+        function mettreAJourJeu() {
+            if (ecran !== "jeu") return;
+
+            lastDx = dx;
+            lastDy = dy;
+
+            const tete_x = serpent[0].x + dx;
+            const tete_y = serpent[0].y + dy;
+            const nouvelle_tete = { x: tete_x, y: tete_y };
+
+            // Collision avec les bords ou avec la queue
+            if (tete_x < 0 || tete_x >= LARGEUR || tete_y < 0 || tete_y >= HAUTEUR) {
+                ecran = "fin";
+            } else if (contientPoint(serpent, tete_x, tete_y)) {
+                ecran = "fin";
+            } else {
+                serpent.unshift(nouvelle_tete);
+
+                const indexPomme = pommes.findIndex(p => p.x === tete_x && p.y === tete_y);
+                if (indexPomme !== -1) {
+                    score += 1;
+                    pommes.splice(indexPomme, 1);
+                } else if (super_pomme !== null && super_pomme.x === tete_x && super_pomme.y === tete_y) {
+                    score += 30;
+                    super_pomme = null;
+                } else {
+                    serpent.pop(); // pas de pomme mangée : la queue avance
+                }
+
+                // 1 pomme au départ, +1 tous les 10 points, 3 au maximum
+                const nombre_pommes = Math.min(1 + Math.floor(score / 10), 3);
+                while (pommes.length < nombre_pommes) {
+                    pommes.push(nouvelle_pomme());
+                }
+            }
+        }
+
+        // ==========================================
+        // Rendu graphique (60 fps pour clignotement fluide)
+        // ==========================================
+        function dessiner(tempsActuel) {
+            // 1. Fond galaxie : dégradé violet par bandes de 4px + étoiles
+            for (let y = 0; y < HAUTEUR; y += 4) {
+                const r = 10 + Math.floor(y / 10);
+                const b = 40 + Math.floor(y / 8);
+                ctx.fillStyle = `rgb(${r}, 5, ${b})`;
+                ctx.fillRect(0, y, LARGEUR, 4);
+            }
+
+            ctx.fillStyle = GRIS;
+            for (const etoile of etoiles) {
+                ctx.fillRect(etoile.x, etoile.y, 2, 2);
+            }
+
+            // Clignotement toutes les 500 ms
+            const clignote = Math.floor(tempsActuel / 500) % 2 === 0;
+
+            // 2. Contenu selon l'écran actif
+            if (ecran === "accueil") {
+                ecrire("SNAKE", 54, GRANDE_POLICE, ORANGE); // ombre du titre
+                ecrire("SNAKE", 50, GRANDE_POLICE, JAUNE);
+                ecrire("Flèches : diriger le serpent", 150, POLICE, BLANC);
+                ecrire("Mange les pommes rouges", 180, POLICE, BLANC);
+                ecrire("Evite les bords et ta queue", 210, POLICE, BLANC);
+                if (clignote) {
+                    ecrire("APPUIE SUR ENTREE", 270, POLICE, JAUNE);
+                }
+                ecrire("ECHAP : quitter", 350, POLICE, ROSE);
+            } else if (ecran === "jeu") {
+                for (const une_pomme of pommes) {
+                    dessiner_pomme(une_pomme.x, une_pomme.y, ROUGE);
+                }
+                if (super_pomme !== null) {
+                    dessiner_pomme(super_pomme.x, super_pomme.y, JAUNE);
+                }
+
+                // La couleur dépend du score : 0 à 9 = 1ère couleur, 10 à 19 = 2ème...
+                const couleur_serpent = couleurs_serpent[Math.floor(score / 10) % couleurs_serpent.length];
+                ctx.fillStyle = couleur_serpent;
+                for (const morceau of serpent) {
+                    ctx.fillRect(morceau.x, morceau.y, CASE - 1, CASE - 1);
+                }
+
+                ecrire("SCORE : " + score, 5, POLICE, ROSE);
+            } else {
+                ecrire("GAME OVER", 84, GRANDE_POLICE, ROUGE); // ombre
+                ecrire("GAME OVER", 80, GRANDE_POLICE, ROSE);
+                ecrire("Score final : " + score, 170, POLICE, BLANC);
+                if (clignote) {
+                    ecrire("ESPACE : rejouer", 240, POLICE, JAUNE);
+                }
+                ecrire("ECHAP : quitter", 350, POLICE, ROSE);
+            }
+        }
+
+        // Boucle principale
+        function boucle(tempsActuel) {
+            if (ecran === "jeu" && tempsActuel - dernierTick >= INTERVALLE_MS) {
+                dernierTick = tempsActuel;
+                mettreAJourJeu();
+            }
+
+            dessiner(tempsActuel);
+            requestAnimationFrame(boucle);
+        }
+
+        // ==========================================
+        // Gestion des événements (Clavier, Boutons, Tactile)
+        // ==========================================
+        window.addEventListener("keydown", (e) => {
+            // Empêche le défilement de la page avec les flèches et la barre espace
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", " "].includes(e.key)) {
+                e.preventDefault();
+            }
+
+            if (e.key === "Escape") {
+                ecran = "accueil";
+                return;
+            }
+
+            if ((ecran === "accueil" && e.key === "Enter") || (ecran === "fin" && e.key === " ")) {
+                lancerPartie();
+                return;
+            }
+
+            if (ecran === "jeu") {
+                // Easter egg : la touche W fait apparaître une super pomme
+                if ((e.key === "w" || e.key === "W") && super_pomme === null) {
+                    super_pomme = nouvelle_pomme();
+                }
+
+                if (e.key === "ArrowUp") changerDirection("UP");
+                else if (e.key === "ArrowDown") changerDirection("DOWN");
+                else if (e.key === "ArrowLeft") changerDirection("LEFT");
+                else if (e.key === "ArrowRight") changerDirection("RIGHT");
+            }
+        });
+
+        // Boutons d'action sous le canvas
+        document.getElementById("btnStart").addEventListener("click", () => {
+            lancerPartie();
+        });
+
+        document.getElementById("btnMenu").addEventListener("click", () => {
+            ecran = "accueil";
+        });
+
+        // Boutons du pavé directionnel
+        document.querySelectorAll(".dpad-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                if (ecran !== "jeu") {
+                    lancerPartie();
+                }
+                changerDirection(btn.dataset.dir);
+            });
+        });
+
+        // Support des gestes de glissement (swipe) sur le canvas pour mobile
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener("touchstart", (e) => {
+            const touch = e.touches[0];
+            touchStartX = touch.clientX;
+            touchStartY = touch.clientY;
+        }, { passive: true });
+
+        canvas.addEventListener("touchend", (e) => {
+            if (ecran !== "jeu") return;
+            const touch = e.changedTouches[0];
+            const diffX = touch.clientX - touchStartX;
+            const diffY = touch.clientY - touchStartY;
+
+            if (Math.abs(diffX) < 20 && Math.abs(diffY) < 20) return;
+
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                changerDirection(diffX > 0 ? "RIGHT" : "LEFT");
+            } else {
+                changerDirection(diffY > 0 ? "DOWN" : "UP");
+            }
+        }, { passive: true });
+
+        // Démarrage de la boucle au chargement de la page
+        window.onload = function () {
+            requestAnimationFrame(boucle);
+        };
+    </script>
+</body>
+</html>
